@@ -179,8 +179,8 @@ export function guest(code: string, me: { id: string; name: string }, ev: Events
   };
 }
 
-/** the host's screen picks the layout: pieces beside the board on a laptop, under it on a phone */
-export const layFor = (): [Lay, number] => [innerWidth > innerHeight ? 'wide' : 'tall', innerWidth / Math.max(1, innerHeight - 62)];
+/** the host's screen picks the layout: board in the middle with trays each side on a laptop, pieces under it on a phone */
+export const layFor = (): [Lay, number] => [innerWidth > innerHeight ? 'center' : 'tall', innerWidth / Math.max(1, innerHeight - 62)];
 
 /** this phone's clock minus the host's (guests only; 0 on the host) */
 export let clockSkew = 0;

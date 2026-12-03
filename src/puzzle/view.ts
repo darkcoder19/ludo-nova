@@ -1,7 +1,7 @@
 // Puzzles: draws the table on a canvas and turns touches into moves. Drag a piece (joined pieces move together),
 // tap a loose piece to turn it (Extreme). The whole table always fits the screen: no panning or zooming.
 import { sfx } from '../game/sound';
-import { hits, members, moveGroup, piecePath, S, shapes, T, table, type Puzzle } from './geom';
+import { hits, members, moveGroup, piecePath, S, shapes, T, table, trays, type Puzzle } from './geom';
 import type { Net } from './net';
 
 type Pt = { x: number; y: number };
@@ -197,6 +197,17 @@ export class View {
     if (!pz) return;
     ctx.setTransform(dpr * this.s, 0, 0, dpr * this.s, dpr * this.ox, dpr * this.oy);
     const W = pz.cols * S, H = pz.rows * S;
+    // an open box: the board in the middle, a tray each side
+    const box = trays(pz);
+    if (box.length) {
+      const tb = table(pz.cols, pz.rows, pz.lay, pz.tw), r = 18;
+      ctx.beginPath(); ctx.roundRect(tb.x0, tb.y0, tb.x1 - tb.x0, tb.y1 - tb.y0, r + 6);
+      ctx.fillStyle = 'rgba(255,170,210,.06)'; ctx.fill(); ctx.lineWidth = 4 / this.s; ctx.strokeStyle = 'rgba(255,190,220,.28)'; ctx.stroke();
+      for (const b of box) {
+        ctx.beginPath(); ctx.roundRect(b.x + 6, b.y + 6, b.w - 12, b.h - 12, r);
+        ctx.fillStyle = 'rgba(20,0,18,.38)'; ctx.fill(); ctx.lineWidth = 2 / this.s; ctx.strokeStyle = 'rgba(255,190,220,.2)'; ctx.stroke();
+      }
+    }
     // the board
     ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fillRect(0, 0, W, H);
     if (this.img && (this.ghost || pz.level === 'easy')) { ctx.globalAlpha = 0.2; ctx.drawImage(this.img, this.crop.sx, this.crop.sy, this.crop.sw, this.crop.sh, 0, 0, W, H); ctx.globalAlpha = 1; }

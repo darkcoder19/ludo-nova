@@ -185,11 +185,13 @@ function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => vo
   const [toast, setToast] = useState('');
   const known = useRef<Set<string> | null>(null);
   const picOf = (id: string) => pics.find((p) => p.id === id);
+  // the canvas looks photos up through this, so it always sees the newest list (it can be fetched again)
+  const picsNow = useRef(pics); picsNow.current = pics;
 
   if (import.meta.env.DEV) (window as unknown as { __pz: Net }).__pz = net; // for testing in the browser
   hooks.ev = makeEvents(view, bump, undefined, (st, msg) => setStatus({ st, msg }));
   useEffect(() => {
-    view.current = new View(cv.current!, net, (id) => picOf(id)?.img);
+    view.current = new View(cv.current!, net, (id) => picsNow.current.find((p) => p.id === id)?.img);
     view.current.onChange = () => setPeek(false);
     bump();
     return () => { view.current?.dispose(); view.current = null; };

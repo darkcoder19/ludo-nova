@@ -15,12 +15,13 @@ export const SNAP = 22; // how close counts as "fits"
 
 /** x, y = where the piece's square sits; r = quarter turns; g = its group (pieces joined together); l = on the board for good */
 export interface Piece { x: number; y: number; r: number; g: number; l: 0 | 1 }
-export type Lay = 'wide' | 'tall';
+export type Lay = 'center' | 'wide' | 'tall';
 export interface Puzzle {
-  /** where the loose pieces sit: 'wide' = right of the board (a laptop), 'tall' = under it (a phone).
+  /** where the loose pieces sit: 'center' = the board in the middle with half the pieces in a tray each side (a laptop),
+   *  'tall' = under it (a phone), 'wide' = all on the right (older puzzles).
    *  Both keep the board big; puzzles made before this have no lay and use the old roomy table. */
   lay?: Lay;
-  /** 'wide': how wide the pile beside the board is, sized so the table matches the host's screen */
+  /** 'center'/'wide': how wide each tray beside the board is, sized so the table matches the host's screen */
   tw?: number;
   id: string; pic: string; level: Level; cols: number; rows: number; seed: number;
   pieces: Piece[];
@@ -46,11 +47,19 @@ export function grid(level: Level, aspect: number) {
 }
 
 /** how big the pile of loose pieces is, next to the board (1 = the board's size) */
-const TRAY = 1.1;
+const TRAY = 1.1, GAP = 0.6 * S;
+
+/** the two trays of a 'center' table, to draw them like the sides of an open box */
+export function trays(pz: Puzzle) {
+  if (pz.lay !== 'center') return [];
+  const W = pz.cols * S, H = pz.rows * S, t = pz.tw ?? 0.6 * W;
+  return [{ x: -GAP - t - T, y: -T, w: t + 2 * T, h: H + 2 * T }, { x: W + GAP - T, y: -T, w: t + 2 * T, h: H + 2 * T }];
+}
 
 /** the table: the board plus room around it for the loose pieces */
 export function table(cols: number, rows: number, lay?: Puzzle['lay'], tw?: number) {
   const W = cols * S, H = rows * S;
+  if (lay === 'center') { const t = tw ?? 0.6 * W; return { x0: -GAP - t - T, y0: -T, x1: W + GAP + t + T, y1: H + T }; }
   if (lay === 'wide') return { x0: -T, y0: -T, x1: W + 0.4 * S + (tw ?? TRAY * W) + T, y1: H + T };
   if (lay === 'tall') return { x0: -T * 2, y0: -T * 2, x1: W + T * 2, y1: H + 0.4 * S + TRAY * H + T };
   return { x0: -0.28 * W - T, y0: -T * 2, x1: 1.28 * W + T, y1: 2.42 * H + T };
@@ -94,16 +103,20 @@ export function newPuzzle(pic: string, level: Level, aspect: number, lay: Lay = 
   const { cols, rows } = grid(level, aspect);
   const R = rng(seed), W = cols * S, H = rows * S;
   // the pile fills the rest of the screen, so the board can be as tall as the screen
-  const tw = Math.round(Math.max(0.65 * W, Math.min(2.2 * W, scr * (H + 2 * T) - W - 0.4 * S - 2 * T)));
+  const room = scr * (H + 2 * T);
+  const tw = lay === 'center'
+    ? Math.round(Math.max(1.3 * S, 0.33 * W, Math.min(1.2 * W, (room - W - 2 * GAP - 2 * T) / 2)))
+    : Math.round(Math.max(0.65 * W, Math.min(2.2 * W, room - W - 0.4 * S - 2 * T)));
   const order = Array.from({ length: cols * rows }, (_, i) => i).sort(() => R() - 0.5);
   const pieces: Piece[] = new Array(cols * rows);
-  order.forEach((i) => {
+  order.forEach((i, k) => {
     let x: number, y: number;
-    if (lay === 'wide') { x = W + 0.4 * S + R() * (tw - S); y = R() * (H - S); }
+    if (lay === 'center') { x = (k % 2 ? W + GAP : -GAP - tw) + R() * (tw - S); y = R() * (H - S); }
+    else if (lay === 'wide') { x = W + 0.4 * S + R() * (tw - S); y = R() * (H - S); }
     else { x = R() * (W - S); y = H + 0.4 * S + R() * (TRAY * H - S); }
     pieces[i] = { x: Math.round(x), y: Math.round(y), r: level === 'extreme' && R() < 0.75 ? 1 + Math.floor(R() * 3) : 0, g: i, l: 0 };
   });
-  return { id: Math.random().toString(36).slice(2, 9), pic, level, cols, rows, seed, pieces, held: {}, start: Date.now(), done: 0, by: {}, lay, ...(lay === 'wide' ? { tw } : {}) };
+  return { id: Math.random().toString(36).slice(2, 9), pic, level, cols, rows, seed, pieces, held: {}, start: Date.now(), done: 0, by: {}, lay, ...(lay !== 'tall' ? { tw } : {}) };
 }
 
 export const members = (pz: Puzzle, g: number) => { const m: number[] = []; pz.pieces.forEach((p, i) => { if (p.g === g) m.push(i); }); return m; };
