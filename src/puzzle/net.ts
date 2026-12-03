@@ -58,7 +58,7 @@ export function host(me: { id: string; name: string }, ev: Events, first: Puzzle
     }
     if (m.t === 'nosuggest') { if (id === me.id) { st.suggest = null; full = true; ev.onFull(); } return; }
     if (m.t === 'new' && id !== me.id) return; // only the host picks the next puzzle
-    if (m.t === 'new') { st.suggest = null; st.puzzle = newPuzzle(String(m.pic).slice(0, 80), m.level, Number(m.aspect) || 1, layFor()); pendMv.clear(); full = true; ev.onFull(); return; }
+    if (m.t === 'new') { st.suggest = null; st.puzzle = newPuzzle(String(m.pic).slice(0, 80), m.level, Number(m.aspect) || 1, ...layFor()); pendMv.clear(); full = true; ev.onFull(); return; }
     if (m.t === 'in') {
       if (typeof m.cx === 'number' && typeof m.cy === 'number') { pendCur.set(id, [Math.round(m.cx), Math.round(m.cy)]); if (id !== me.id) ev.onCursor(id, m.cx, m.cy); }
       if (pz && typeof m.g === 'number' && pz.held[m.g] === id && typeof m.x === 'number' && typeof m.y === 'number') {
@@ -180,7 +180,7 @@ export function guest(code: string, me: { id: string; name: string }, ev: Events
 }
 
 /** the host's screen picks the layout: pieces beside the board on a laptop, under it on a phone */
-export const layFor = (): Lay => (innerWidth > innerHeight ? 'wide' : 'tall');
+export const layFor = (): [Lay, number] => [innerWidth > innerHeight ? 'wide' : 'tall', innerWidth / Math.max(1, innerHeight - 62)];
 
 /** this phone's clock minus the host's (guests only; 0 on the host) */
 export let clockSkew = 0;

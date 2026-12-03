@@ -114,7 +114,9 @@ export class View {
   /** the whole table on screen (under the top bar) */
   fit() {
     const pz = this.pz; if (!pz) return;
-    const tb = table(pz.cols, pz.rows, pz.lay), top = 54, bottom = 62;
+    // on a laptop the buttons sit up top (see puzzle.css), so the table can run to the bottom edge
+    const big = matchMedia('(min-width: 900px) and (orientation: landscape)').matches;
+    const tb = table(pz.cols, pz.rows, pz.lay, pz.tw), top = 54, bottom = big ? 8 : 62;
     const avail = Math.max(50, this.h - top - bottom);
     this.s = Math.min(this.w / (tb.x1 - tb.x0), avail / (tb.y1 - tb.y0));
     this.ox = this.w / 2 - ((tb.x0 + tb.x1) / 2) * this.s;
@@ -161,7 +163,7 @@ export class View {
     if (d && d.pid === e.pointerId && pz) {
       if (Math.hypot(p.x - d.sx, p.y - d.sy) > 6) d.moved = true;
       // keep the finger's spot on the table, so a piece can't be pulled off screen
-      const tb = table(pz.cols, pz.rows, pz.lay);
+      const tb = table(pz.cols, pz.rows, pz.lay, pz.tw);
       const x = Math.max(tb.x0, Math.min(tb.x1, p.wx)) - d.dx, y = Math.max(tb.y0, Math.min(tb.y1, p.wy)) - d.dy;
       moveGroup(pz, d.g, x, y);
       this.net.move(d.g, x, y);

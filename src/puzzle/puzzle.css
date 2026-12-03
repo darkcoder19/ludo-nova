@@ -94,4 +94,11 @@
 .pz-card li b { margin-left: auto; color: #ffd6e6; font-weight: 600; }
 .pz-hearts i { position: absolute; bottom: -40px; color: #ff6f9f; font-style: normal; animation: pz-rise 4s linear infinite; opacity: .85; }
 @keyframes pz-rise { to { transform: translateY(-115vh) rotate(25deg); opacity: 0; } }
+/* laptop: buttons go up top so the board can use the full height */
+@media (min-width: 900px) and (orientation: landscape) {
+  .pz-tools { top: calc(env(safe-area-inset-top) + 10px); bottom: auto; }
+  .pz-wait, .pz-toast { top: auto; bottom: 14px; }
+  .pz-tip { bottom: 14px; }
+  .pz-idea { bottom: 14px; }
+}
 @media (max-width: 520px) { .pz-stat { gap: 6px; font-size: 12px; } .pz-stat b { font-size: 13px; } .pz-room { padding: 6px 8px; } }

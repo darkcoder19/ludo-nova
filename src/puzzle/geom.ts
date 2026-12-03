@@ -20,6 +20,8 @@ export interface Puzzle {
   /** where the loose pieces sit: 'wide' = right of the board (a laptop), 'tall' = under it (a phone).
    *  Both keep the board big; puzzles made before this have no lay and use the old roomy table. */
   lay?: Lay;
+  /** 'wide': how wide the pile beside the board is, sized so the table matches the host's screen */
+  tw?: number;
   id: string; pic: string; level: Level; cols: number; rows: number; seed: number;
   pieces: Piece[];
   /** group → player holding it right now */
@@ -47,9 +49,9 @@ export function grid(level: Level, aspect: number) {
 const TRAY = 1.1;
 
 /** the table: the board plus room around it for the loose pieces */
-export function table(cols: number, rows: number, lay?: Puzzle['lay']) {
+export function table(cols: number, rows: number, lay?: Puzzle['lay'], tw?: number) {
   const W = cols * S, H = rows * S;
-  if (lay === 'wide') return { x0: -T * 2, y0: -T * 2, x1: W + 0.4 * S + TRAY * W + T, y1: H + T * 2 };
+  if (lay === 'wide') return { x0: -T, y0: -T, x1: W + 0.4 * S + (tw ?? TRAY * W) + T, y1: H + T };
   if (lay === 'tall') return { x0: -T * 2, y0: -T * 2, x1: W + T * 2, y1: H + 0.4 * S + TRAY * H + T };
   return { x0: -0.28 * W - T, y0: -T * 2, x1: 1.28 * W + T, y1: 2.42 * H + T };
 }
@@ -86,19 +88,22 @@ function side(p: Path2D, x0: number, y0: number, x1: number, y1: number, t: numb
   p.lineTo(x1, y1);
 }
 
-export function newPuzzle(pic: string, level: Level, aspect: number, lay: Lay = 'tall'): Puzzle {
+/** scr = the host screen's width / height where the table goes */
+export function newPuzzle(pic: string, level: Level, aspect: number, lay: Lay = 'tall', scr = 2): Puzzle {
   const seed = Math.floor(Math.random() * 2 ** 31);
   const { cols, rows } = grid(level, aspect);
   const R = rng(seed), W = cols * S, H = rows * S;
+  // the pile fills the rest of the screen, so the board can be as tall as the screen
+  const tw = Math.round(Math.max(0.65 * W, Math.min(2.2 * W, scr * (H + 2 * T) - W - 0.4 * S - 2 * T)));
   const order = Array.from({ length: cols * rows }, (_, i) => i).sort(() => R() - 0.5);
   const pieces: Piece[] = new Array(cols * rows);
   order.forEach((i) => {
     let x: number, y: number;
-    if (lay === 'wide') { x = W + 0.4 * S + R() * (TRAY * W - S); y = R() * (H - S); }
+    if (lay === 'wide') { x = W + 0.4 * S + R() * (tw - S); y = R() * (H - S); }
     else { x = R() * (W - S); y = H + 0.4 * S + R() * (TRAY * H - S); }
     pieces[i] = { x: Math.round(x), y: Math.round(y), r: level === 'extreme' && R() < 0.75 ? 1 + Math.floor(R() * 3) : 0, g: i, l: 0 };
   });
-  return { id: Math.random().toString(36).slice(2, 9), pic, level, cols, rows, seed, pieces, held: {}, start: Date.now(), done: 0, by: {}, lay };
+  return { id: Math.random().toString(36).slice(2, 9), pic, level, cols, rows, seed, pieces, held: {}, start: Date.now(), done: 0, by: {}, lay, ...(lay === 'wide' ? { tw } : {}) };
 }
 
 export const members = (pz: Puzzle, g: number) => { const m: number[] = []; pz.pieces.forEach((p, i) => { if (p.g === g) m.push(i); }); return m; };

@@ -104,7 +104,7 @@ function Menu({ pics, name, err, onName, onNet, onErr }: { pics: Pic[]; name: st
   const start = (level: Level) => {
     if (busy) return;
     setBusy(true);
-    load(pics.find((p) => p.id === choice) ?? randomPic(pics)).then((pic) => onNet(makeNet((ev) => host(me(), ev, newPuzzle(pic.id, level, pic.aspect!, layFor())))), () => onErr('The photo did not load. Try again.')).finally(() => setBusy(false));
+    load(pics.find((p) => p.id === choice) ?? randomPic(pics)).then((pic) => onNet(makeNet((ev) => host(me(), ev, newPuzzle(pic.id, level, pic.aspect!, ...layFor())))), () => onErr('The photo did not load. Try again.')).finally(() => setBusy(false));
   };
   const enter = (code: string) => {
     const c = code.trim().toUpperCase(); if (c.length < 4) return;
