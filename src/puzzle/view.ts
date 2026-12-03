@@ -1,5 +1,5 @@
 // Puzzles: draws the table on a canvas and turns touches into moves. Drag a piece (joined pieces move together),
-// tap a loose piece to turn it (Extreme), drag empty table to look around, pinch or scroll to zoom.
+// tap a loose piece to turn it (Extreme). The whole table always fits the screen: no panning or zooming.
 import { sfx } from '../game/sound';
 import { hits, members, moveGroup, piecePath, S, shapes, T, table, type Puzzle } from './geom';
 import type { Net } from './net';
@@ -21,8 +21,6 @@ export class View {
   private z = new Map<number, number>(); private zc = 1;
   private drag: { g: number; i: number; dx: number; dy: number; sx: number; sy: number; moved: boolean; pid: number } | null = null;
   private ptrs = new Map<number, Pt>();
-  private pan: { pid: number; x: number; y: number } | null = null;
-  private pinch: { d: number; s: number; wx: number; wy: number } | null = null;
   private dirty = true; private raf = 0; private dead = false;
   private lastPlaced = -1; private lastGroups = -1;
   ghost = false;
@@ -36,7 +34,7 @@ export class View {
     cv.addEventListener('pointermove', this.move);
     cv.addEventListener('pointerup', this.up);
     cv.addEventListener('pointercancel', this.up);
-    cv.addEventListener('wheel', this.wheel, { passive: false });
+    cv.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('resize', this.resize);
     this.resize();
@@ -116,18 +114,12 @@ export class View {
   /** the whole table on screen (under the top bar) */
   fit() {
     const pz = this.pz; if (!pz) return;
-    const tb = table(pz.cols, pz.rows), top = 64, bottom = 80;
+    const tb = table(pz.cols, pz.rows, pz.lay), top = 54, bottom = 62;
     const avail = Math.max(50, this.h - top - bottom);
     this.s = Math.min(this.w / (tb.x1 - tb.x0), avail / (tb.y1 - tb.y0));
     this.ox = this.w / 2 - ((tb.x0 + tb.x1) / 2) * this.s;
     this.oy = top + avail / 2 - ((tb.y0 + tb.y1) / 2) * this.s;
     this.dirty = true;
-  }
-  zoom(f: number, at?: Pt) {
-    const p = at ?? { x: this.w / 2, y: this.h / 2 };
-    const wx = (p.x - this.ox) / this.s, wy = (p.y - this.oy) / this.s;
-    this.s = Math.max(0.05, Math.min(4, this.s * f));
-    this.ox = p.x - wx * this.s; this.oy = p.y - wy * this.s; this.dirty = true;
   }
 
   private world(e: { clientX: number; clientY: number }) {
@@ -149,11 +141,6 @@ export class View {
     this.ptrs.set(e.pointerId, { x: p.x, y: p.y });
     this.cv.setPointerCapture(e.pointerId);
     this.onChange();
-    if (this.ptrs.size === 2 && !this.drag) {
-      const [a, b] = [...this.ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      this.pan = null; this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: this.s, wx: (mx - this.ox) / this.s, wy: (my - this.oy) / this.s };
-      return;
-    }
     if (this.ptrs.size > 1) return;
     const pz = this.pz;
     const i = pz && !pz.done ? this.pick(p.wx, p.wy) : -1;
@@ -165,36 +152,27 @@ export class View {
       this.z.set(g, ++this.zc);
       this.net.grab(g);
       this.dirty = true;
-    } else this.pan = { pid: e.pointerId, x: p.x, y: p.y };
+    }
   };
   private move = (e: PointerEvent) => {
     const p = this.world(e);
     if (this.ptrs.has(e.pointerId)) this.ptrs.set(e.pointerId, { x: p.x, y: p.y });
-    if (this.pinch && this.ptrs.size >= 2) {
-      const [a, b] = [...this.ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      this.s = Math.max(0.05, Math.min(4, this.pinch.s * (Math.hypot(a.x - b.x, a.y - b.y) / this.pinch.d)));
-      this.ox = mx - this.pinch.wx * this.s; this.oy = my - this.pinch.wy * this.s; this.dirty = true;
-      return;
-    }
     const d = this.drag, pz = this.pz;
     if (d && d.pid === e.pointerId && pz) {
       if (Math.hypot(p.x - d.sx, p.y - d.sy) > 6) d.moved = true;
-      const x = p.wx - d.dx, y = p.wy - d.dy;
+      // keep the finger's spot on the table, so a piece can't be pulled off screen
+      const tb = table(pz.cols, pz.rows, pz.lay);
+      const x = Math.max(tb.x0, Math.min(tb.x1, p.wx)) - d.dx, y = Math.max(tb.y0, Math.min(tb.y1, p.wy)) - d.dy;
       moveGroup(pz, d.g, x, y);
       this.net.move(d.g, x, y);
       this.net.cursor(p.wx, p.wy);
       this.dirty = true;
       return;
     }
-    if (this.pan && this.pan.pid === e.pointerId) {
-      this.ox += p.x - this.pan.x; this.oy += p.y - this.pan.y; this.pan.x = p.x; this.pan.y = p.y; this.dirty = true;
-    }
     if (e.pointerType === 'mouse' || this.ptrs.size) this.net.cursor(p.wx, p.wy);
   };
   private up = (e: PointerEvent) => {
     this.ptrs.delete(e.pointerId);
-    if (this.ptrs.size < 2) this.pinch = null;
-    if (this.pan?.pid === e.pointerId) this.pan = null;
     const d = this.drag, pz = this.pz;
     if (!d || d.pid !== e.pointerId) return;
     this.drag = null;
@@ -203,14 +181,10 @@ export class View {
     else this.net.drop(d.g);
     this.dirty = true;
   };
-  private wheel = (e: WheelEvent) => {
-    e.preventDefault();
-    const p = this.world(e);
-    this.zoom(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), p);
-  };
 
   private frame() {
     const pz = this.pz;
+    if (pz && !this.img && this.pic(pz.pic)) this.rebuild(); // the photo came in late
     for (const [i, o] of this.off) { o.x *= 0.7; o.y *= 0.7; if (Math.abs(o.x) < 0.5 && Math.abs(o.y) < 0.5) this.off.delete(i); this.dirty = true; }
     for (const c of this.cursors.values()) { if (Math.abs(c.tx - c.x) + Math.abs(c.ty - c.y) > 0.5) { c.x += (c.tx - c.x) * 0.35; c.y += (c.ty - c.y) * 0.35; this.dirty = true; } }
     if (!this.dirty) return;

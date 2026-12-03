@@ -2,7 +2,7 @@
 // own screen straight away and tells the host, who passes the moves on about 12 times a second and settles
 // every drop (joins, board) for all. The pictures never travel here: each phone opens them with the code.
 import { openGuest, openHost, type GuestLink, type Status } from '../shared/link';
-import { COLORS, members, moveGroup, newPuzzle, settle, type Level, type Puzzle, type State } from './geom';
+import { COLORS, LEVELS, members, moveGroup, newPuzzle, settle, type Lay, type Level, type Puzzle, type State } from './geom';
 
 export const PREFIX = 'puzzles-v1-';
 const TICK = 80;
@@ -11,7 +11,8 @@ type In =
   | { t: 'hello'; id: string; name: string }
   | { t: 'grab'; g: number } | { t: 'drop'; g: number } | { t: 'rot'; i: number }
   | { t: 'in'; g?: number; x?: number; y?: number; cx?: number; cy?: number }
-  | { t: 'new'; pic: string; level: Level; aspect: number };
+  | { t: 'new'; pic: string; level: Level; aspect: number }
+  | { t: 'suggest'; pic: string; level: Level } | { t: 'nosuggest' };
 type Out = { t: 'tick'; full?: State; mv?: [number, number, number, string][]; cur?: [string, number, number][] };
 
 export interface Events {
@@ -28,7 +29,12 @@ export interface Net {
   st: State;
   grab(g: number): void; move(g: number, x: number, y: number): void; drop(g: number): void; rot(i: number): void;
   cursor(x: number, y: number): void;
+  /** the host: start a new puzzle for everyone */
   fresh(pic: string, level: Level, aspect: number): void;
+  /** the others: ask the host for this one */
+  suggest(pic: string, level: Level): void;
+  /** the host: say no to the suggestion */
+  dismiss(): void;
   leave(): void;
 }
 
@@ -46,7 +52,13 @@ export function host(me: { id: string; name: string }, ev: Events, first: Puzzle
 
   const handle = (id: string, m: In) => {
     const pz = st.puzzle;
-    if (m.t === 'new') { st.puzzle = newPuzzle(String(m.pic).slice(0, 80), m.level, Number(m.aspect) || 1); pendMv.clear(); full = true; ev.onFull(); return; }
+    if (m.t === 'suggest') {
+      if (id === me.id || !LEVELS.some((l) => l.k === m.level)) return;
+      st.suggest = { by: id, pic: String(m.pic ?? '').slice(0, 80), level: m.level }; full = true; ev.onFull(); return;
+    }
+    if (m.t === 'nosuggest') { if (id === me.id) { st.suggest = null; full = true; ev.onFull(); } return; }
+    if (m.t === 'new' && id !== me.id) return; // only the host picks the next puzzle
+    if (m.t === 'new') { st.suggest = null; st.puzzle = newPuzzle(String(m.pic).slice(0, 80), m.level, Number(m.aspect) || 1, layFor()); pendMv.clear(); full = true; ev.onFull(); return; }
     if (m.t === 'in') {
       if (typeof m.cx === 'number' && typeof m.cy === 'number') { pendCur.set(id, [Math.round(m.cx), Math.round(m.cy)]); if (id !== me.id) ev.onCursor(id, m.cx, m.cy); }
       if (pz && typeof m.g === 'number' && pz.held[m.g] === id && typeof m.x === 'number' && typeof m.y === 'number') {
@@ -115,6 +127,8 @@ export function host(me: { id: string; name: string }, ev: Events, first: Puzzle
     rot: (i) => handle(me.id, { t: 'rot', i }),
     cursor: (x, y) => handle(me.id, { t: 'in', cx: x, cy: y }),
     fresh: (pic, level, aspect) => handle(me.id, { t: 'new', pic, level, aspect }),
+    suggest: () => {},
+    dismiss: () => handle(me.id, { t: 'nosuggest' }),
     leave: () => { clearInterval(tick); link.close(); try { localStorage.removeItem(SAVE); } catch { /* */ } },
   };
   return net;
@@ -130,7 +144,7 @@ export function guest(code: string, me: { id: string; name: string }, ev: Events
       const m = raw as Out; if (!m || m.t !== 'tick') return;
       ev.onStatus('online');
       if (m.full) {
-        st.puzzle = m.full.puzzle; st.players = m.full.players; st.now = m.full.now;
+        st.puzzle = m.full.puzzle; st.players = m.full.players; st.now = m.full.now; st.suggest = m.full.suggest ?? null;
         clockSkew = Date.now() - m.full.now;
         if (drag && st.puzzle) { const h = st.puzzle.held[drag.g]; if (h && h !== me.id) drag = null; else moveGroup(st.puzzle, drag.g, drag.x, drag.y); }
         ev.onFull();
@@ -158,10 +172,15 @@ export function guest(code: string, me: { id: string; name: string }, ev: Events
     },
     rot: (i) => { drag = null; send({ t: 'rot', i }); },
     cursor: (x, y) => { cur = [Math.round(x), Math.round(y)]; dirty = true; },
-    fresh: (pic, level, aspect) => send({ t: 'new', pic, level, aspect }),
+    fresh: () => {},
+    suggest: (pic, level) => send({ t: 'suggest', pic, level }),
+    dismiss: () => {},
     leave: () => { clearInterval(tick); link.close(); },
   };
 }
+
+/** the host's screen picks the layout: pieces beside the board on a laptop, under it on a phone */
+export const layFor = (): Lay => (innerWidth > innerHeight ? 'wide' : 'tall');
 
 /** this phone's clock minus the host's (guests only; 0 on the host) */
 export let clockSkew = 0;

@@ -15,7 +15,11 @@ export const SNAP = 22; // how close counts as "fits"
 
 /** x, y = where the piece's square sits; r = quarter turns; g = its group (pieces joined together); l = on the board for good */
 export interface Piece { x: number; y: number; r: number; g: number; l: 0 | 1 }
+export type Lay = 'wide' | 'tall';
 export interface Puzzle {
+  /** where the loose pieces sit: 'wide' = right of the board (a laptop), 'tall' = under it (a phone).
+   *  Both keep the board big; puzzles made before this have no lay and use the old roomy table. */
+  lay?: Lay;
   id: string; pic: string; level: Level; cols: number; rows: number; seed: number;
   pieces: Piece[];
   /** group → player holding it right now */
@@ -25,7 +29,9 @@ export interface Puzzle {
   by: Record<string, number>;
 }
 export interface Player { id: string; name: string; color: string; on: boolean }
-export interface State { puzzle: Puzzle | null; players: Player[]; now: number }
+/** an idea for the next puzzle from someone who isn't the host (pic '' = random); only the host starts it */
+export interface Suggestion { by: string; pic: string; level: Level }
+export interface State { puzzle: Puzzle | null; players: Player[]; now: number; suggest?: Suggestion | null }
 
 export function rng(seed: number) {
   let a = seed >>> 0;
@@ -37,9 +43,14 @@ export function grid(level: Level, aspect: number) {
   return aspect >= 1 ? { rows: n, cols: Math.max(n, Math.round(n * aspect)) } : { cols: n, rows: Math.max(n, Math.round(n / aspect)) };
 }
 
+/** how big the pile of loose pieces is, next to the board (1 = the board's size) */
+const TRAY = 1.1;
+
 /** the table: the board plus room around it for the loose pieces */
-export function table(cols: number, rows: number) {
+export function table(cols: number, rows: number, lay?: Puzzle['lay']) {
   const W = cols * S, H = rows * S;
+  if (lay === 'wide') return { x0: -T * 2, y0: -T * 2, x1: W + 0.4 * S + TRAY * W + T, y1: H + T * 2 };
+  if (lay === 'tall') return { x0: -T * 2, y0: -T * 2, x1: W + T * 2, y1: H + 0.4 * S + TRAY * H + T };
   return { x0: -0.28 * W - T, y0: -T * 2, x1: 1.28 * W + T, y1: 2.42 * H + T };
 }
 
@@ -75,7 +86,7 @@ function side(p: Path2D, x0: number, y0: number, x1: number, y1: number, t: numb
   p.lineTo(x1, y1);
 }
 
-export function newPuzzle(pic: string, level: Level, aspect: number): Puzzle {
+export function newPuzzle(pic: string, level: Level, aspect: number, lay: Lay = 'tall'): Puzzle {
   const seed = Math.floor(Math.random() * 2 ** 31);
   const { cols, rows } = grid(level, aspect);
   const R = rng(seed), W = cols * S, H = rows * S;
@@ -83,11 +94,11 @@ export function newPuzzle(pic: string, level: Level, aspect: number): Puzzle {
   const pieces: Piece[] = new Array(cols * rows);
   order.forEach((i) => {
     let x: number, y: number;
-    if (R() < 0.72) { x = -0.25 * W + R() * (1.5 * W - S); y = H + 0.6 * S + R() * Math.max(10, 1.38 * H - S); }
-    else { const left = R() < 0.5, w = Math.max(10, 0.27 * W - 1.2 * S); x = left ? -0.27 * W + R() * w : W + 0.45 * S + R() * w; y = R() * (H - S); }
+    if (lay === 'wide') { x = W + 0.4 * S + R() * (TRAY * W - S); y = R() * (H - S); }
+    else { x = R() * (W - S); y = H + 0.4 * S + R() * (TRAY * H - S); }
     pieces[i] = { x: Math.round(x), y: Math.round(y), r: level === 'extreme' && R() < 0.75 ? 1 + Math.floor(R() * 3) : 0, g: i, l: 0 };
   });
-  return { id: Math.random().toString(36).slice(2, 9), pic, level, cols, rows, seed, pieces, held: {}, start: Date.now(), done: 0, by: {} };
+  return { id: Math.random().toString(36).slice(2, 9), pic, level, cols, rows, seed, pieces, held: {}, start: Date.now(), done: 0, by: {}, lay };
 }
 
 export const members = (pz: Puzzle, g: number) => { const m: number[] = []; pz.pieces.forEach((p, i) => { if (p.g === g) m.push(i); }); return m; };

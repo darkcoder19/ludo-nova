@@ -3,7 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { loadProfile, saveProfile } from '../game/profile';
 import { LEVELS, newPuzzle, type Level } from './geom';
-import { clockSkew, guest, host, savedHost, type Events, type Net } from './net';
+import { clockSkew, guest, host, savedHost, layFor, type Events, type Net } from './net';
 import { View } from './view';
 import './puzzle.css';
 
@@ -104,7 +104,7 @@ function Menu({ pics, name, err, onName, onNet, onErr }: { pics: Pic[]; name: st
   const start = (level: Level) => {
     if (busy) return;
     setBusy(true);
-    load(pics.find((p) => p.id === choice) ?? randomPic(pics)).then((pic) => onNet(makeNet((ev) => host(me(), ev, newPuzzle(pic.id, level, pic.aspect!)))), () => onErr('The photo did not load. Try again.')).finally(() => setBusy(false));
+    load(pics.find((p) => p.id === choice) ?? randomPic(pics)).then((pic) => onNet(makeNet((ev) => host(me(), ev, newPuzzle(pic.id, level, pic.aspect!, layFor())))), () => onErr('The photo did not load. Try again.')).finally(() => setBusy(false));
   };
   const enter = (code: string) => {
     const c = code.trim().toUpperCase(); if (c.length < 4) return;
@@ -210,12 +210,26 @@ function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => vo
 
   const pz = net.st.puzzle;
   const pic = pz ? picOf(pz.pic) : undefined;
-  useEffect(() => { if (pic && !pic.img) load(pic).then(() => view.current?.rebuild(), () => {}); }, [pic]);
+  useEffect(() => {
+    // keep trying until the photo is in (a phone in the background can drop the first try)
+    let stop = false, t = 0;
+    const go = () => { if (pic && !pic.img && !stop) load(pic).then(() => view.current?.rebuild(), () => { t = window.setTimeout(go, 2000); }); };
+    go();
+    return () => { stop = true; clearTimeout(t); };
+  }, [pic]);
   const placed = pz ? pz.pieces.filter((p) => p.l).length : 0;
   const now = Date.now() - (net.host ? 0 : clockSkew);
   const secs = pz ? Math.max(0, Math.floor(((pz.done || now) - pz.start) / 1000)) : 0;
   const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  const fresh = (level: Level) => { setLevels(false); load(pics.find((p) => p.id === choice) ?? randomPic(pics, pz?.pic)).then((p) => net.fresh(p.id, level, p.aspect!), () => {}); };
+  const start = (picId: string, level: Level) => load(pics.find((p) => p.id === picId) ?? randomPic(pics, pz?.pic)).then((p) => net.fresh(p.id, level, p.aspect!), () => {});
+  const fresh = (level: Level) => {
+    setLevels(false);
+    if (net.host) { void start(choice, level); return; }
+    net.suggest(choice, level); setToast(`Sent to ${hostName} ♥`); setTimeout(() => setToast(''), 2200);
+  };
+  const hostName = players[0]?.name ?? 'the host';
+  const idea = net.host ? net.st.suggest : null;
+  const ideaPic = idea?.pic ? picOf(idea.pic) : undefined;
   const share = async () => {
     const url = `${location.origin}${BASE}puzzles?room=${net.code}`;
     try { if (navigator.share) await navigator.share({ title: 'Puzzles', text: `Solve this puzzle with me. Room ${net.code}`, url }); else { await navigator.clipboard.writeText(url); setToast('Link copied'); setTimeout(() => setToast(''), 1800); } } catch { /* closed */ }
@@ -236,18 +250,23 @@ function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => vo
       {players.length < 2 && status.st === 'online' && net.host && <div className="pz-wait">Waiting for the other person? Send them room <b>{net.code}</b> (and the game's code).</div>}
       <div className="pz-tools">
         <button className="pz-ic" onClick={() => setPeek((v) => !v)} aria-label="See the photo">🖼️</button>
-        <button className="pz-ic" onClick={() => view.current?.zoom(1.25)} aria-label="Zoom in">＋</button>
-        <button className="pz-ic" onClick={() => view.current?.zoom(0.8)} aria-label="Zoom out">－</button>
-        <button className="pz-ic" onClick={() => view.current?.fit()} aria-label="Whole table">⤢</button>
-        <button className="pz-ic wide" onClick={() => setLevels(true)}>New puzzle</button>
+        <button className="pz-ic wide" onClick={() => setLevels(true)}>{net.host ? 'New puzzle' : 'Suggest'}</button>
       </div>
       {pz?.level === 'extreme' && <div className="pz-tip">Tap a piece to turn it</div>}
       {toast && <div className="pz-toast">{toast}</div>}
+      {idea && !levels && (
+        <div className="pz-idea">
+          {ideaPic ? <img src={ideaPic.url} alt="" /> : <span>🎲</span>}
+          <p><b>{players.find((p) => p.id === idea.by)?.name ?? 'They'} suggests</b>{LEVELS.find((l) => l.k === idea.level)?.name} · {ideaPic ? 'this photo' : 'a random photo'}</p>
+          <button className="pz-btn sm" onClick={() => { void start(idea.pic, idea.level); }}>Start</button>
+          <button className="pz-btn sm ghost" onClick={() => net.dismiss()}>Not now</button>
+        </div>
+      )}
       {peek && pic && <div className="pz-peek" onClick={() => setPeek(false)}><img src={pic.url} alt="How it should look" />{pic.credit && <small className="pz-credit">{pic.credit}</small>}<small>Tap to close</small></div>}
       {levels && (
         <div className="pz-sheet" onClick={() => setLevels(false)}>
           <div onClick={(e) => e.stopPropagation()}>
-            <h2>New puzzle</h2><p>For both of you. Pick a photo, or let it be a surprise.</p>
+            {net.host ? <><h2>New puzzle</h2><p>For both of you. Pick a photo, or let it be a surprise.</p></> : <><h2>Suggest a puzzle</h2><p>{hostName} starts the next one. Send your idea.</p></>}
             <PhotoChoice pics={pics} value={choice} onChange={setChoice} />
             <div className="pz-levels">{LEVELS.map((l, k) => <button key={l.k} className={`pz-level lv${k}`} onClick={() => fresh(l.k)}><b>{l.name}</b><small>{l.note}</small><i>{'♥'.repeat(k + 1)}</i></button>)}</div>
             <button className="pz-btn ghost" onClick={() => setLevels(false)}>Keep playing</button>
@@ -263,7 +282,7 @@ function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => vo
             <p>{lvName} · {clock}</p>
             {pic?.credit && <small className="pz-credit">{pic.credit}</small>}
             <ul>{players.map((p) => <li key={p.id}><i style={{ background: p.color }} />{p.name}<b>{pz.by[p.id] ?? 0} pieces</b></li>)}</ul>
-            <button className="pz-btn" onClick={() => { setSeenDone(pz.id); setLevels(true); }}>Next puzzle</button>
+            <button className="pz-btn" onClick={() => { setSeenDone(pz.id); setLevels(true); }}>{net.host ? 'Next puzzle' : 'Suggest the next one'}</button>
             <button className="pz-btn ghost" onClick={() => setSeenDone(pz.id)}>Look at it</button>
           </div>
         </div>
