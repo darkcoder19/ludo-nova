@@ -99,11 +99,12 @@ const hooks: { ev: Events | null } = { ev: null };
 function Menu({ pics, name, err, onName, onNet, onErr }: { pics: Pic[]; name: string; err: string; onName: (n: string) => void; onNet: (n: Net) => void; onErr: (e: string) => void }) {
   const [join, setJoin] = useState(roomParam);
   const [busy, setBusy] = useState(false);
+  const [choice, setChoice] = useState('');
   const me = () => ({ id: loadProfile().id, name: name.trim() || 'Player' });
   const start = (level: Level) => {
     if (busy) return;
     setBusy(true);
-    load(randomPic(pics)).then((pic) => onNet(makeNet((ev) => host(me(), ev, newPuzzle(pic.id, level, pic.aspect!)))), () => onErr('The photo did not load. Try again.')).finally(() => setBusy(false));
+    load(pics.find((p) => p.id === choice) ?? randomPic(pics)).then((pic) => onNet(makeNet((ev) => host(me(), ev, newPuzzle(pic.id, level, pic.aspect!)))), () => onErr('The photo did not load. Try again.')).finally(() => setBusy(false));
   };
   const enter = (code: string) => {
     const c = code.trim().toUpperCase(); if (c.length < 4) return;
@@ -125,6 +126,8 @@ function Menu({ pics, name, err, onName, onNet, onErr }: { pics: Pic[]; name: st
         <p>One photo, broken into pieces. Solve it together, at the same time, each on your own phone.</p>
       </header>
       <label className="pz-name">Your name <input value={name} maxLength={14} placeholder="Your name" onChange={(e) => onName(e.target.value)} /></label>
+      <h2>Photo</h2>
+      <PhotoChoice pics={pics} value={choice} onChange={setChoice} />
       <h2>Pick a level</h2>
       <div className="pz-levels">
         {LEVELS.map((l, k) => (
@@ -133,7 +136,7 @@ function Menu({ pics, name, err, onName, onNet, onErr }: { pics: Pic[]; name: st
           </button>
         ))}
       </div>
-      <p className="pz-hint">A random photo is picked. Share the room code and the other person joins your table.</p>
+      <p className="pz-hint">Share the room code and the other person joins your table.</p>
       <h2>Join the other person</h2>
       <div className="pz-join">
         <input value={join} maxLength={5} placeholder="Room code" onChange={(e) => setJoin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && enter(join)} />
@@ -144,6 +147,32 @@ function Menu({ pics, name, err, onName, onNet, onErr }: { pics: Pic[]; name: st
   );
 }
 
+/** which photo the next puzzle uses: '' = a random one */
+function PhotoChoice({ pics, value, onChange }: { pics: Pic[]; value: string; onChange: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const cur = pics.find((p) => p.id === value);
+  const pick = (id: string) => { onChange(id); setOpen(false); };
+  return (
+    <>
+      <button className="pz-photo" onClick={() => setOpen(true)}>
+        {cur ? <img src={cur.url} alt="" /> : <span>🎲</span>}
+        <b>{cur ? 'This photo' : 'A random photo'}</b><small>Change</small>
+      </button>
+      {open && (
+        <div className="pz-sheet" onClick={() => setOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()}>
+            <h2>Pick a photo</h2>
+            <div className="pz-grid">
+              <button className={value ? '' : 'on'} onClick={() => pick('')}><span>🎲</span><small>Random</small></button>
+              {pics.map((p) => <button key={p.id} className={p.id === value ? 'on' : ''} onClick={() => pick(p.id)}><img loading="lazy" src={p.url} alt="" /></button>)}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const view = useRef<View | null>(null);
@@ -151,6 +180,7 @@ function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => vo
   const [status, setStatus] = useState<{ st: string; msg?: string }>({ st: 'connecting' });
   const [peek, setPeek] = useState(false);
   const [levels, setLevels] = useState(false);
+  const [choice, setChoice] = useState('');
   const [seenDone, setSeenDone] = useState('');
   const [toast, setToast] = useState('');
   const known = useRef<Set<string> | null>(null);
@@ -185,7 +215,7 @@ function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => vo
   const now = Date.now() - (net.host ? 0 : clockSkew);
   const secs = pz ? Math.max(0, Math.floor(((pz.done || now) - pz.start) / 1000)) : 0;
   const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  const fresh = (level: Level) => { setLevels(false); load(randomPic(pics, pz?.pic)).then((p) => net.fresh(p.id, level, p.aspect!), () => {}); };
+  const fresh = (level: Level) => { setLevels(false); load(pics.find((p) => p.id === choice) ?? randomPic(pics, pz?.pic)).then((p) => net.fresh(p.id, level, p.aspect!), () => {}); };
   const share = async () => {
     const url = `${location.origin}${BASE}puzzles?room=${net.code}`;
     try { if (navigator.share) await navigator.share({ title: 'Puzzles', text: `Solve this puzzle with me. Room ${net.code}`, url }); else { await navigator.clipboard.writeText(url); setToast('Link copied'); setTimeout(() => setToast(''), 1800); } } catch { /* closed */ }
@@ -217,7 +247,8 @@ function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => vo
       {levels && (
         <div className="pz-sheet" onClick={() => setLevels(false)}>
           <div onClick={(e) => e.stopPropagation()}>
-            <h2>New puzzle</h2><p>A new random photo, for both of you.</p>
+            <h2>New puzzle</h2><p>For both of you. Pick a photo, or let it be a surprise.</p>
+            <PhotoChoice pics={pics} value={choice} onChange={setChoice} />
             <div className="pz-levels">{LEVELS.map((l, k) => <button key={l.k} className={`pz-level lv${k}`} onClick={() => fresh(l.k)}><b>{l.name}</b><small>{l.note}</small><i>{'♥'.repeat(k + 1)}</i></button>)}</div>
             <button className="pz-btn ghost" onClick={() => setLevels(false)}>Keep playing</button>
           </div>
