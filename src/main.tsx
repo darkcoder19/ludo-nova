@@ -20,6 +20,7 @@ const RajApp = lazy(() => import('./party/raj'));
 const CricketApp = lazy(() => import('./party/cricket'));
 const KabaddiApp = lazy(() => import('./party/kabaddi'));
 const GutteApp = lazy(() => import('./party/gutte'));
+const PuzzleApp = lazy(() => import('./puzzle'));
 import { ComingSoon, Hub } from './hub/Hub';
 import { currentSlug, GAMES } from './hub/games';
 import './hub/hub.css';
@@ -54,6 +55,7 @@ function Root() {
   if (game.slug === 'cricketcaptain') return <Suspense fallback={null}><CricketApp /></Suspense>;
   if (game.slug === 'kabaddiraid') return <Suspense fallback={null}><KabaddiApp /></Suspense>;
   if (game.slug === 'gutteghar') return <Suspense fallback={null}><GutteApp /></Suspense>;
+  if (game.slug === 'puzzles') return <Suspense fallback={null}><PuzzleApp /></Suspense>;
   return <ComingSoon g={game} />;
 }
 

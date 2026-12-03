@@ -92,7 +92,7 @@ export function Hub() {
             <section className={`mini-grid ${tab}`} key={tab}>
               {GAMES.filter(TABS.find((t) => t.k === tab)!.f).map((g, i) => (
                 <a key={g.slug} className="mini-card" href={gameUrl(g.slug)} style={{ ['--a' as string]: g.colors[0], ['--b' as string]: g.colors[1], animationDelay: `${i * 50}ms` }} onClick={() => sfx.six()}>
-                  <span className="mi">{g.icon}</span>
+                  <span className="mi">{g.icon}{g.locked && <i className="mi-lock">🔒</i>}</span>
                   <span className="mt"><b>{g.name}</b><small>{g.kind}</small><em>{g.players}</em></span>
                 </a>
               ))}

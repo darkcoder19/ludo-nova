@@ -117,6 +117,10 @@
       "destination": "/manifest-gutteghar.webmanifest"
     },
     {
+      "source": "/games/manifest-puzzles.webmanifest",
+      "destination": "/manifest-puzzles.webmanifest"
+    },
+    {
       "source": "/games",
       "destination": "/index.html"
     },

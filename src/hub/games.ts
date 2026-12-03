@@ -12,6 +12,8 @@ export interface GameInfo {
   icon?: string;
   /** Quick party games: shown under the Party tab. */
   party?: boolean;
+  /** Opens only with its code (the game asks for it). */
+  locked?: boolean;
 }
 
 export const GAMES: GameInfo[] = [
@@ -33,6 +35,7 @@ export const GAMES: GameInfo[] = [
     { slug: 'cricketcaptain', name: 'Cricket Captain', kind: 'Cricket duel', tagline: 'Pick shot vs ball. Outthink your friend.', players: '2 players', colors: ['#1f7a4d', '#9fe870'], ready: true, party: true, icon: '🏏' },
     { slug: 'kabaddiraid', name: 'Kabaddi Raid', kind: 'Kabaddi duel', tagline: 'Raid deep, time the tackle.', players: '2 players', colors: ['#e39a5c', '#ff4f6d'], ready: true, party: true, icon: '🤼' },
     { slug: 'gutteghar', name: 'Gutte Ghar', kind: 'Four in a row', tagline: 'Drop gutte, line up four. Board flips!', players: '2–3 players', colors: ['#a85f2e', '#ffb347'], ready: true, party: true, icon: '🔴' },
+    { slug: 'puzzles', name: 'Puzzles', kind: 'Photo jigsaw, together', tagline: 'Solve one photo together, live.', players: '2 players · code', colors: ['#ff4f8b', '#ffc2d6'], ready: true, party: true, icon: '🧩', locked: true },
 ];
 
 export const BASE = import.meta.env.BASE_URL; // "/games/"
