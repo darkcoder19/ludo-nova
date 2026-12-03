@@ -7,20 +7,24 @@ import { clockSkew, guest, host, savedHost, type Events, type Net } from './net'
 import { View } from './view';
 import './puzzle.css';
 
-type Pic = { id: string; img: HTMLImageElement; aspect: number };
+/** a photo; `img` and `aspect` once it has loaded (only the one a puzzle needs is fetched) */
+type Pic = { id: string; url: string; credit: string; img?: HTMLImageElement; aspect?: number; wait?: Promise<Pic> };
 const BASE = import.meta.env.BASE_URL;
 const CODE_KEY = 'puzzle-code';
 
 async function unlock(code: string): Promise<Pic[]> {
   const r = await fetch(`${BASE}api/puzzle`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
-  const d = (await r.json().catch(() => ({}))) as { pics?: { id: string; url: string }[]; error?: string };
+  const d = (await r.json().catch(() => ({}))) as { pics?: { id: string; url: string; credit?: string }[]; error?: string };
   if (!r.ok || !d.pics) throw new Error(d.error || 'Could not open. Try again.');
-  const pics = await Promise.all(d.pics.map(async (p) => {
+  return d.pics.map((p) => ({ id: p.id, url: p.url, credit: p.credit ?? '' }));
+}
+function load(p: Pic): Promise<Pic> {
+  return (p.wait ??= (async () => {
     const img = new Image(); img.src = p.url;
-    try { await img.decode(); } catch { return null; }
-    return { id: p.id, img, aspect: img.naturalWidth / img.naturalHeight };
-  }));
-  return pics.filter((p): p is Pic => !!p);
+    await img.decode();
+    p.img = img; p.aspect = img.naturalWidth / img.naturalHeight;
+    return p;
+  })().catch((e) => { p.wait = undefined; throw e; }));
 }
 const roomParam = () => new URLSearchParams(location.search).get('room')?.toUpperCase() ?? '';
 const setRoomParam = (code: string) => { const u = new URL(location.href); u.searchParams.delete('join'); if (code) u.searchParams.set('room', code); else u.searchParams.delete('room'); history.replaceState(null, '', u); };
@@ -94,10 +98,12 @@ const hooks: { ev: Events | null } = { ev: null };
 
 function Menu({ pics, name, err, onName, onNet, onErr }: { pics: Pic[]; name: string; err: string; onName: (n: string) => void; onNet: (n: Net) => void; onErr: (e: string) => void }) {
   const [join, setJoin] = useState(roomParam);
+  const [busy, setBusy] = useState(false);
   const me = () => ({ id: loadProfile().id, name: name.trim() || 'Player' });
   const start = (level: Level) => {
-    const pic = randomPic(pics);
-    onNet(makeNet((ev) => host(me(), ev, newPuzzle(pic.id, level, pic.aspect))));
+    if (busy) return;
+    setBusy(true);
+    load(randomPic(pics)).then((pic) => onNet(makeNet((ev) => host(me(), ev, newPuzzle(pic.id, level, pic.aspect!)))), () => onErr('The photo did not load. Try again.')).finally(() => setBusy(false));
   };
   const enter = (code: string) => {
     const c = code.trim().toUpperCase(); if (c.length < 4) return;
@@ -174,11 +180,12 @@ function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => vo
 
   const pz = net.st.puzzle;
   const pic = pz ? picOf(pz.pic) : undefined;
+  useEffect(() => { if (pic && !pic.img) load(pic).then(() => view.current?.rebuild(), () => {}); }, [pic]);
   const placed = pz ? pz.pieces.filter((p) => p.l).length : 0;
   const now = Date.now() - (net.host ? 0 : clockSkew);
   const secs = pz ? Math.max(0, Math.floor(((pz.done || now) - pz.start) / 1000)) : 0;
   const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  const fresh = (level: Level) => { setLevels(false); const p = randomPic(pics, pz?.pic); net.fresh(p.id, level, p.aspect); };
+  const fresh = (level: Level) => { setLevels(false); load(randomPic(pics, pz?.pic)).then((p) => net.fresh(p.id, level, p.aspect!), () => {}); };
   const share = async () => {
     const url = `${location.origin}${BASE}puzzles?room=${net.code}`;
     try { if (navigator.share) await navigator.share({ title: 'Puzzles', text: `Solve this puzzle with me. Room ${net.code}`, url }); else { await navigator.clipboard.writeText(url); setToast('Link copied'); setTimeout(() => setToast(''), 1800); } } catch { /* closed */ }
@@ -206,7 +213,7 @@ function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => vo
       </div>
       {pz?.level === 'extreme' && <div className="pz-tip">Tap a piece to turn it</div>}
       {toast && <div className="pz-toast">{toast}</div>}
-      {peek && pic && <div className="pz-peek" onClick={() => setPeek(false)}><img src={pic.img.src} alt="How it should look" /><small>Tap to close</small></div>}
+      {peek && pic && <div className="pz-peek" onClick={() => setPeek(false)}><img src={pic.url} alt="How it should look" />{pic.credit && <small className="pz-credit">{pic.credit}</small>}<small>Tap to close</small></div>}
       {levels && (
         <div className="pz-sheet" onClick={() => setLevels(false)}>
           <div onClick={(e) => e.stopPropagation()}>
@@ -220,9 +227,10 @@ function Play({ net, pics, onLeave }: { net: Net; pics: Pic[]; onLeave: () => vo
         <div className="pz-done">
           <div className="pz-hearts">{Array.from({ length: 24 }, (_, k) => <i key={k} style={{ left: `${(k * 37) % 100}%`, animationDelay: `${(k % 8) * 0.35}s`, fontSize: `${14 + (k % 5) * 6}px` }}>♥</i>)}</div>
           <div className="pz-card">
-            {pic && <img src={pic.img.src} alt="" />}
+            {pic && <img src={pic.url} alt="" />}
             <h2>Solved together ♥</h2>
             <p>{lvName} · {clock}</p>
+            {pic?.credit && <small className="pz-credit">{pic.credit}</small>}
             <ul>{players.map((p) => <li key={p.id}><i style={{ background: p.color }} />{p.name}<b>{pz.by[p.id] ?? 0} pieces</b></li>)}</ul>
             <button className="pz-btn" onClick={() => { setSeenDone(pz.id); setLevels(true); }}>Next puzzle</button>
             <button className="pz-btn ghost" onClick={() => setSeenDone(pz.id)}>Look at it</button>

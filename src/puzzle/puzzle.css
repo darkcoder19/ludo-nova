@@ -66,6 +66,7 @@
 .pz-peek { position: absolute; inset: 0; background: rgba(12, 2, 10, .82); display: grid; place-items: center; align-content: center; gap: 10px; padding: 70px 16px 80px; }
 .pz-peek img { max-width: 100%; max-height: 100%; border-radius: 14px; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); object-fit: contain; min-height: 0; }
 .pz-peek small { color: #ffcadf; }
+.pz-credit { font-size: 10.5px !important; opacity: .6; }
 .pz-sheet { position: absolute; inset: 0; background: rgba(12, 2, 10, .7); display: grid; align-items: end; justify-items: center; }
 .pz-sheet > div { width: min(520px, 100%); background: #2c0d27; border-radius: 22px 22px 0 0; padding: 20px 16px calc(env(safe-area-inset-bottom) + 18px); display: grid; gap: 12px; animation: pz-up .25s ease; }
 .pz-sheet h2 { margin: 0; } .pz-sheet p { margin: -6px 0 0; color: #ffcadf; font-size: 14px; }

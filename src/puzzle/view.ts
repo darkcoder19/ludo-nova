@@ -61,6 +61,8 @@ export class View {
     }
     this.dirty = true;
   }
+  /** the photo arrived: cut the pieces again */
+  rebuild() { this.pid = ''; this.full(); }
   moved(g: number, dx: number, dy: number) {
     const pz = this.pz; if (!pz) return;
     for (const i of members(pz, g)) { const o = this.off.get(i) ?? { x: 0, y: 0 }; o.x -= dx; o.y -= dy; this.off.set(i, o); }

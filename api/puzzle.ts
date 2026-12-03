@@ -1,5 +1,5 @@
 // POST { code } — the locked Puzzles game. The pictures and the code live in a private Storage bucket
-// ("puzzles": config.json holds the code, pics/ the pictures), never in this public repo. The right code
+// ("puzzles": config.json holds the code, pics/ the pictures, credits.json who took the free ones), never in this public repo. The right code
 // gets short-lived links to every picture; a wrong one counts against the caller.
 import { env, json } from './_lib.js';
 
@@ -37,5 +37,10 @@ export async function POST(req: Request) {
   const signed = await storage('object/sign/puzzles', { method: 'POST', body: JSON.stringify({ expiresIn: 6 * 3600, paths: names }) });
   const rows = (await signed.json()) as { path: string; signedURL: string }[];
   const base = `${env('SUPABASE_URL')}/storage/v1`;
-  return json({ pics: rows.filter((r) => r.signedURL).map((r) => ({ id: r.path.replace(/^pics\//, ''), url: base + r.signedURL })) });
+  const cr = await storage('object/puzzles/credits.json');
+  const credits = (cr.ok ? await cr.json().catch(() => ({})) : {}) as Record<string, { by?: string; lic?: string }>;
+  return json({ pics: rows.filter((r) => r.signedURL).map((r) => {
+    const id = r.path.replace(/^pics\//, ''), c = credits[id];
+    return { id, url: base + r.signedURL, credit: c ? `Photo: ${c.by || 'unknown'} · ${c.lic || ''} · Wikimedia Commons` : '' };
+  }) });
 }
