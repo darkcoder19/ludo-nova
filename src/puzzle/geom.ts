@@ -97,16 +97,38 @@ function side(p: Path2D, x0: number, y0: number, x1: number, y1: number, t: numb
   p.lineTo(x1, y1);
 }
 
+/** each tray's width on a 'center' table, so the table has the shape of the screen (scr = width / height) */
+export function trayWidth(cols: number, rows: number, scr: number) {
+  const W = cols * S, H = rows * S;
+  return Math.round(Math.max(1.2 * S, 0.25 * W, Math.min(1.2 * W, (scr * (H + 2 * T) - W - 2 * GAP - 2 * T) / 2)));
+}
+
+/** a screen changed shape: make both trays tw wide, keeping each loose group at the same spot in its tray */
+export function retray(pz: Puzzle, tw: number) {
+  const W = pz.cols * S, old = pz.tw ?? tw; if (pz.lay !== 'center' || old === tw) return;
+  const seen = new Set<number>();
+  for (const p of pz.pieces) {
+    if (p.l || seen.has(p.g) || pz.held[p.g]) continue;
+    seen.add(p.g);
+    const a = pz.pieces[members(pz, p.g)[0]];
+    let x: number;
+    if (a.x < -GAP / 2) { const f = (a.x + GAP + old) / Math.max(1, old - S); x = -GAP - tw + Math.max(0, Math.min(1, f)) * Math.max(0, tw - S); }
+    else if (a.x > W + GAP / 2) { const f = (a.x - W - GAP) / Math.max(1, old - S); x = W + GAP + Math.max(0, Math.min(1, f)) * Math.max(0, tw - S); }
+    else continue;
+    moveGroup(pz, p.g, x, a.y);
+  }
+  pz.tw = tw;
+}
+
 /** scr = the host screen's width / height where the table goes */
 export function newPuzzle(pic: string, level: Level, aspect: number, lay: Lay = 'tall', scr = 2): Puzzle {
   const seed = Math.floor(Math.random() * 2 ** 31);
   const { cols, rows } = grid(level, aspect);
   const R = rng(seed), W = cols * S, H = rows * S;
   // the pile fills the rest of the screen, so the board can be as tall as the screen
-  const room = scr * (H + 2 * T);
   const tw = lay === 'center'
-    ? Math.round(Math.max(1.3 * S, 0.33 * W, Math.min(1.2 * W, (room - W - 2 * GAP - 2 * T) / 2)))
-    : Math.round(Math.max(0.65 * W, Math.min(2.2 * W, room - W - 0.4 * S - 2 * T)));
+    ? trayWidth(cols, rows, scr)
+    : Math.round(Math.max(0.65 * W, Math.min(2.2 * W, scr * (H + 2 * T) - W - 0.4 * S - 2 * T)));
   const order = Array.from({ length: cols * rows }, (_, i) => i).sort(() => R() - 0.5);
   const pieces: Piece[] = new Array(cols * rows);
   order.forEach((i, k) => {

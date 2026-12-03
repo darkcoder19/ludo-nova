@@ -23,6 +23,7 @@ export class View {
   private ptrs = new Map<number, Pt>();
   private dirty = true; private raf = 0; private dead = false;
   private lastPlaced = -1; private lastGroups = -1;
+  private tw: number | undefined;
   ghost = false;
   /** called when the player taps a spot with nothing on it (to close pop-ups) */
   onChange: () => void = () => {};
@@ -51,6 +52,8 @@ export class View {
   full() {
     const pz = this.pz;
     if (pz && pz.id !== this.pid) this.build(pz);
+    else if (pz && pz.tw !== this.tw) this.fit(); // the trays changed size
+    this.tw = pz?.tw;
     if (pz) {
       const placed = pz.pieces.filter((p) => p.l).length, groups = new Set(pz.pieces.map((p) => p.g)).size;
       if (this.lastPlaced >= 0 && (placed > this.lastPlaced || groups < this.lastGroups)) click(placed > this.lastPlaced);

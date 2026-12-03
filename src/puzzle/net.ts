@@ -2,13 +2,13 @@
 // own screen straight away and tells the host, who passes the moves on about 12 times a second and settles
 // every drop (joins, board) for all. The pictures never travel here: each phone opens them with the code.
 import { openGuest, openHost, type GuestLink, type Status } from '../shared/link';
-import { COLORS, LEVELS, members, moveGroup, newPuzzle, settle, type Lay, type Level, type Puzzle, type State } from './geom';
+import { COLORS, LEVELS, members, moveGroup, newPuzzle, retray, settle, trayWidth, type Lay, type Level, type Puzzle, type State } from './geom';
 
 export const PREFIX = 'puzzles-v1-';
 const TICK = 80;
 
 type In =
-  | { t: 'hello'; id: string; name: string }
+  | { t: 'hello'; id: string; name: string; a?: number } | { t: 'scr'; a: number }
   | { t: 'grab'; g: number } | { t: 'drop'; g: number } | { t: 'rot'; i: number }
   | { t: 'in'; g?: number; x?: number; y?: number; cx?: number; cy?: number }
   | { t: 'new'; pic: string; level: Level; aspect: number }
@@ -47,6 +47,18 @@ export function host(me: { id: string; name: string }, ev: Events, first: Puzzle
   if (!st.players.length) st.players.push({ id: me.id, name: me.name, color: COLORS[0], on: true });
   if (st.puzzle) st.puzzle.held = {};
   const links = new Map<GuestLink, string>();
+  // everyone's screen shape: the table takes the narrowest, so the board fills the height on every laptop
+  const screens = new Map<string, number>();
+  const narrowest = () => Math.min(screenShape(), ...st.players.filter((p) => p.on && p.id !== me.id).map((p) => screens.get(p.id) ?? 9));
+  const refit = () => {
+    const pz = st.puzzle; if (!pz || pz.lay !== 'center' || pz.done) return;
+    const tw = trayWidth(pz.cols, pz.rows, narrowest());
+    if (pz.tw && Math.abs(tw - pz.tw) <= pz.tw * 0.05) return;
+    retray(pz, tw); full = true; ev.onFull();
+  };
+  let rs = 0;
+  const onResize = () => { clearTimeout(rs); rs = window.setTimeout(refit, 400); };
+  addEventListener('resize', onResize);
   const pendMv = new Map<number, [number, number, string]>(), pendCur = new Map<string, [number, number]>();
   let full = true, lastSave = 0;
 
@@ -57,8 +69,9 @@ export function host(me: { id: string; name: string }, ev: Events, first: Puzzle
       st.suggest = { by: id, pic: String(m.pic ?? '').slice(0, 80), level: m.level }; full = true; ev.onFull(); return;
     }
     if (m.t === 'nosuggest') { if (id === me.id) { st.suggest = null; full = true; ev.onFull(); } return; }
+    if (m.t === 'scr') { if (id !== me.id && m.a > 0.3 && m.a < 8) { screens.set(id, m.a); refit(); } return; }
     if (m.t === 'new' && id !== me.id) return; // only the host picks the next puzzle
-    if (m.t === 'new') { st.suggest = null; st.puzzle = newPuzzle(String(m.pic).slice(0, 80), m.level, Number(m.aspect) || 1, ...layFor()); pendMv.clear(); full = true; ev.onFull(); return; }
+    if (m.t === 'new') { st.suggest = null; st.puzzle = newPuzzle(String(m.pic).slice(0, 80), m.level, Number(m.aspect) || 1, layFor()[0], narrowest()); pendMv.clear(); full = true; ev.onFull(); return; }
     if (m.t === 'in') {
       if (typeof m.cx === 'number' && typeof m.cy === 'number') { pendCur.set(id, [Math.round(m.cx), Math.round(m.cy)]); if (id !== me.id) ev.onCursor(id, m.cx, m.cy); }
       if (pz && typeof m.g === 'number' && pz.held[m.g] === id && typeof m.x === 'number' && typeof m.y === 'number') {
@@ -105,7 +118,8 @@ export function host(me: { id: string; name: string }, ev: Events, first: Puzzle
         const p = st.players.find((x) => x.id === id);
         if (p) { p.on = true; p.name = name; }
         else st.players.push({ id, name, color: COLORS[st.players.length % COLORS.length], on: true });
-        full = true; ev.onFull();
+        if (typeof m.a === 'number' && m.a > 0.3 && m.a < 8) screens.set(id, m.a);
+        full = true; ev.onFull(); refit();
         return;
       }
       const id = links.get(l); if (id) handle(id, m);
@@ -129,7 +143,7 @@ export function host(me: { id: string; name: string }, ev: Events, first: Puzzle
     fresh: (pic, level, aspect) => handle(me.id, { t: 'new', pic, level, aspect }),
     suggest: () => {},
     dismiss: () => handle(me.id, { t: 'nosuggest' }),
-    leave: () => { clearInterval(tick); link.close(); try { localStorage.removeItem(SAVE); } catch { /* */ } },
+    leave: () => { clearInterval(tick); removeEventListener('resize', onResize); link.close(); try { localStorage.removeItem(SAVE); } catch { /* */ } },
   };
   return net;
 }
@@ -137,7 +151,7 @@ export function host(me: { id: string; name: string }, ev: Events, first: Puzzle
 export function guest(code: string, me: { id: string; name: string }, ev: Events): Net {
   const st: State = { puzzle: null, players: [], now: Date.now() };
   let drag: { g: number; x: number; y: number } | null = null, cur: [number, number] | null = null, dirty = false;
-  const link = openGuest(PREFIX, code, me.id, { t: 'hello', id: me.id, name: me.name } satisfies In, {
+  const link = openGuest(PREFIX, code, me.id, { t: 'hello', id: me.id, name: me.name, a: screenShape() } satisfies In, {
     onStatus: ev.onStatus,
     onFail: (msg) => ev.onStatus('closed', msg),
     onData: (raw) => {
@@ -158,6 +172,9 @@ export function guest(code: string, me: { id: string; name: string }, ev: Events
     },
   });
   const send = (m: In) => link.send(m);
+  let rs = 0;
+  const onResize = () => { clearTimeout(rs); rs = window.setTimeout(() => send({ t: 'scr', a: screenShape() }), 400); };
+  addEventListener('resize', onResize);
   const tick = setInterval(() => {
     if (!dirty) return; dirty = false;
     send({ t: 'in', ...(drag ? { g: drag.g, x: Math.round(drag.x), y: Math.round(drag.y) } : {}), ...(cur ? { cx: cur[0], cy: cur[1] } : {}) });
@@ -175,12 +192,14 @@ export function guest(code: string, me: { id: string; name: string }, ev: Events
     fresh: () => {},
     suggest: (pic, level) => send({ t: 'suggest', pic, level }),
     dismiss: () => {},
-    leave: () => { clearInterval(tick); link.close(); },
+    leave: () => { clearInterval(tick); removeEventListener('resize', onResize); link.close(); },
   };
 }
 
 /** the host's screen picks the layout: board in the middle with trays each side on a laptop, pieces under it on a phone */
-export const layFor = (): [Lay, number] => [innerWidth > innerHeight ? 'center' : 'tall', innerWidth / Math.max(1, innerHeight - 62)];
+export const layFor = (): [Lay, number] => [innerWidth > innerHeight ? 'center' : 'tall', screenShape()];
+/** width / height of the space the table gets (under the top bar) */
+export const screenShape = () => Math.round((innerWidth / Math.max(1, innerHeight - 62)) * 100) / 100;
 
 /** this phone's clock minus the host's (guests only; 0 on the host) */
 export let clockSkew = 0;
